@@ -1,0 +1,60 @@
+# API and Dashboard configuration
+api:
+  dashboard: true  # Enable the web dashboard
+  insecure: true  # Safe because Cloudflare Tunnel encrypts traffic
+  # insecure: false  # Don't expose dashboard without authentication
+
+# Entry Points - these are the ports Traefik listens on
+entryPoints:
+  http:
+    address: ":80"
+    # Redirect all HTTP traffic to HTTPS automatically
+    http:
+      redirections:
+        entryPoint:
+          to: https
+          scheme: https
+
+  https:
+    address: ":443"
+    http:
+      tls:
+        certResolver: cloudflare
+
+# Certificate Resolvers - how Traefik obtains SSL certificates
+certificatesResolvers:
+  cloudflare:
+    acme:
+      # caServer: https://acme-v02.api.letsencrypt.org/directory # production (default)
+      caServer: https://acme-staging-v02.api.letsencrypt.org/directory # staging (testing)
+      
+      # Email for Let's Encrypt notifications (renewal reminders, etc.)
+      email: {CF_API_EMAIL}
+      
+      # Where to store certificate data
+      storage: /acme.json
+      
+      # DNS Challenge using Cloudflare
+      # This is better than HTTP challenge because:
+      # 1. Works even if your server isn't publicly accessible yet
+      # 2. Can generate wildcard certificates
+      # 3. Doesn't require port 80 to be open during verification
+      dnsChallenge:
+        provider: cloudflare
+        resolvers:
+          - "1.1.1.1:53"
+          - "1.0.0.1:53"
+
+# Docker provider - tells Traefik to watch Docker for containers
+providers:
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false  # Only manage containers with traefik.enable=true
+    network: proxy  # Use this network for container communication
+
+# Logging
+log:
+  level: INFO  # Change to DEBUG for troubleshooting
+
+# Access logs (optional but helpful for debugging)
+accessLog: {}

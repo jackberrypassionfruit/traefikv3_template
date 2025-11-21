@@ -1,0 +1,62 @@
+services:
+  traefik:
+    image: traefik:latest
+    container_name: traefik
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - proxy
+    ports:
+      # HTTP port - used for initial requests and Let's Encrypt HTTP challenge
+      - "80:80"
+      # HTTPS port - where your secure traffic will flow
+      - "443:443"
+      # NEW: HTTP/3 support (QUIC)
+      - "443:443/udp"
+      # API/Dashboard port
+      - "8080:8080"  
+    command:
+      - --api.insecure=true # <== Enabling insecure api, NOT RECOMMENDED FOR PRODUCTION
+      - --api.dashboard=true # <== Enabling the dashboard to view services, middlewares, routers, etc.
+      - --api.debug=true # <== Enabling additional endpoints for debugging and profiling
+      - --log.level=DEBUG # <== Setting the level of the logs from traefik
+      - --providers.docker=true # <== Enabling docker as the provider for traefik
+      - --providers.docker.exposedbydefault=false # <== Don't expose every container to traefik
+    environment:
+      # Cloudflare API token for DNS challenge (more on this below)
+      - CF_API_EMAIL=${CF_API_EMAIL}
+      - CF_DNS_API_TOKEN=${CF_DNS_API_TOKEN}
+      - TRAEFIK_DASHBOARD_CREDENTIALS=${TRAEFIK_DASHBOARD_CREDENTIALS}
+    volumes:
+      # Mount the Docker socket so Traefik can listen to Docker events
+      # This is how Traefik discovers new containers automatically
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      
+      # Mount the Traefik configuration file
+      - ./traefik.yml:/traefik.yml:ro
+      
+      # Mount the acme.json file where SSL certificates will be stored
+      - ./acme.json:/acme.json
+    labels:
+      # Enable Traefik to manage itself
+      - "traefik.enable=true"
+      
+      # Dashboard configuration
+      - "traefik.http.routers.traefik.rule=Host(`traefik.iamnotgerman.de`)"
+      # - "traefik.http.routers.traefik.entrypoints=https"
+      - "traefik.http.routers.traefik.entrypoints=http"
+      - "traefik.http.routers.traefik.middlewares=traefik-auth" # new
+      - "traefik.http.routers.traefik.tls=true"
+      - "traefik.http.routers.traefik.tls.certresolver=cloudflare"
+      - "traefik.http.routers.traefik.service=api@internal"
+      
+      # Basic authentication for the dashboard (user: admin, pass: changeme)
+      # Generate your own: echo $(htpasswd -nb admin yourpassword) | sed -e s/\\$/\\$\\$/g
+      - "traefik.http.routers.traefik.middlewares=traefik-auth"
+      - "traefik.http.middlewares.traefik-auth.basicauth.users=${TRAEFIK_DASHBOARD_CREDENTIALS}"
+
+networks:
+  proxy:
+    name: proxy
+    driver: bridge
